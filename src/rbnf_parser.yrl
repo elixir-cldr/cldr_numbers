@@ -24,7 +24,10 @@ rule_part         -> cardinal_rule : '$1'.
 rule_part         -> ordinal_rule : '$1'.
 rule_part         -> conditional_start rbnf_rule conditional_end : {conditional, '$2'}.
 
-quotient_rule     ->  quotient_call rule quotient_call quotient_call : {quotient, '$2'}.
+% <%rule<< in a fraction rule set writes the numerator's leading
+% zeros as well (ICU's NumeratorSubstitution "withZeros"); elsewhere
+% it is the same as <%rule<.
+quotient_rule     ->  quotient_call rule quotient_call quotient_call : {quotient_with_zeros, '$2'}.
 quotient_rule     ->  quotient_call rule quotient_call : {quotient, '$2'}.
 quotient_rule     ->  quotient_call quotient_call : {quotient, nil}.
 

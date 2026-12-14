@@ -100,6 +100,78 @@ defmodule Rbnf.Test do
     assert "zero" = TestBackend.Cldr.Rbnf.Spellout.spellout_numbering(Decimal.new("-0"), :en)
   end
 
+  # Expected values are ICU4J 78.2 output (CLDR 48)
+  test "rbnf formats a fraction with a fraction rule set, as ICU does" do
+    assert {:ok, "одна целая двадцать пять сотых"} =
+             Cldr.Number.to_string(1.25, format: :spellout_cardinal_feminine, locale: "ru")
+
+    assert {:ok, "двадцать одна целая семьдесят пять сотых"} =
+             Cldr.Number.to_string(21.75, format: :spellout_cardinal_feminine, locale: "ru")
+
+    assert {:ok, "пять десятых"} =
+             Cldr.Number.to_string(0.5, format: :spellout_cardinal_feminine, locale: "ru")
+
+    assert {:ok, "одна тысячная"} =
+             Cldr.Number.to_string(0.001, format: :spellout_cardinal_feminine, locale: "ru")
+
+    assert {:ok, "бір бүтін оннан бес"} =
+             Cldr.Number.to_string(1.5, format: :spellout_cardinal, locale: "kk")
+
+    assert {:ok, "үч бүтүн жүз миңден он төрт миң бир жүз элүү тогуз"} =
+             Cldr.Number.to_string(3.14159, format: :spellout_cardinal, locale: "ky")
+
+    assert {:ok, "šimtas trisdešimt ir penkiomis dešimtosiomis"} =
+             Cldr.Number.to_string(130.5,
+               format: :spellout_cardinal_feminine_instrumental,
+               locale: "lt"
+             )
+
+    assert {:ok, "одна целая двадцать пять сотых"} =
+             Cldr.Number.to_string(Decimal.new("1.25"),
+               format: :spellout_cardinal_feminine,
+               locale: "ru"
+             )
+  end
+
+  test "rbnf spells the leading zeros of a numerator in a fraction rule set" do
+    assert {:ok, "dwie przecinek zero pięć"} =
+             Cldr.Number.to_string(2.05, format: :spellout_cardinal_feminine, locale: "pl")
+
+    assert {:ok, "zero przecinek zero zero jeden"} =
+             Cldr.Number.to_string(0.001, format: :spellout_cardinal_feminine, locale: "pl")
+
+    assert {:ok, "trzy przecinek jeden cztery jeden pięć dziewięć"} =
+             Cldr.Number.to_string(3.14159, format: :spellout_cardinal_feminine, locale: "pl")
+  end
+
+  test "rbnf formats the integral part of a fraction with a named rule set" do
+    assert {:ok, "一百三十點五"} = Cldr.Number.to_string(130.5, format: :spellout, locale: "zh-Hant")
+
+    assert {:ok, "واحد فاصل خمسة "} =
+             Cldr.Number.to_string(1.5, format: :spellout_cardinal_masculine, locale: "ar")
+  end
+
+  test "rbnf chooses the fraction rule for the nearest denominator, one before other" do
+    rules = [
+      {%{base_value: 10}, :tenths},
+      {%{base_value: 100}, :hundredths},
+      {%{base_value: 3}, :third},
+      {%{base_value: 3}, :thirds}
+    ]
+
+    assert {%{base_value: 10}, :tenths} =
+             Elixir.Cldr.Rbnf.Processor.fraction_rule(0.5, rules, 300)
+
+    assert {%{base_value: 100}, :hundredths} =
+             Elixir.Cldr.Rbnf.Processor.fraction_rule(0.25, rules, 300)
+
+    assert {%{base_value: 3}, :third} =
+             Elixir.Cldr.Rbnf.Processor.fraction_rule(1 / 3, rules, 300)
+
+    assert {%{base_value: 3}, :thirds} =
+             Elixir.Cldr.Rbnf.Processor.fraction_rule(2 / 3, rules, 300)
+  end
+
   test "rbnf returns the error of a substitution that cannot be formatted" do
     assert {:error,
             {Elixir.Cldr.Rbnf.NoRuleForNumber,

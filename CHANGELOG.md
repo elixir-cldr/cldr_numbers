@@ -14,6 +14,8 @@ This is the changelog for Cldr v2.38.6 released on ______, 2026.  For older chan
 
 * Return an error, not an exception, when a substitution in an RBNF rule cannot be formatted: `-130.5` with `format: :spellout` in `en` raised `Protocol.UndefinedError`, as did a negative number in a Lithuanian ordinal.
 
+* Format a fraction with an RBNF fraction rule set as ICU does, instead of raising `ArithmeticError`: Russian 1.25 with `:spellout_cardinal_feminine` is now "одна целая двадцать пять сотых" and Polish 2.05 "dwie przecinek zero pięć". Fraction rules that format the integral part with a named rule set, such as `:spellout` in `zh-Hant`, no longer raise either.
+
 ## Cldr Numbers v2.38.5
 
 This is the changelog for Cldr v2.38.5 released on November 14th, 2026.  For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-cldr/cldr_numbers/tags)

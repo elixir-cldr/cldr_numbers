@@ -67,6 +67,14 @@ defmodule Cldr.Rbnf.Processor do
         format_fraction(number, locale)
       end
 
+      # In a fraction rule >%rule> formats the fractional part with
+      # the named rule set, which is a fraction rule set (see
+      # fraction_rule_set/5).
+      defp do_operation(:modulo, number, locale, _function, _rule, {:rule, rule_name})
+           when is_float(number) do
+        apply(__MODULE__, rule_name, [number - trunc(number), locale])
+      end
+
       defp do_operation(:modulo, number, locale, _function, rule, {:rule, rule_name}) do
         mod = number - div(number, rule.divisor) * rule.divisor
         apply(__MODULE__, rule_name, [mod, locale])
@@ -88,9 +96,47 @@ defmodule Cldr.Rbnf.Processor do
         apply(__MODULE__, function, [divisor, locale])
       end
 
+      # In a fraction rule <%rule< formats the integral part with
+      # the named rule set, as ICU does.
+      defp do_operation(:quotient, number, locale, _function, _rule, {:rule, rule_name})
+           when is_float(number) do
+        apply(__MODULE__, rule_name, [trunc(number), locale])
+      end
+
       defp do_operation(:quotient, number, locale, _function, rule, {:rule, rule_name}) do
         divisor = div(number, rule.divisor)
         apply(__MODULE__, rule_name, [divisor, locale])
+      end
+
+      # <0< or <#,##0< formats the quotient with a decimal format.
+      defp do_operation(:quotient, number, locale, _function, rule, {:format, format}) do
+        number
+        |> quotient(rule)
+        |> Cldr.Number.to_string!(unquote(backend), locale: locale, format: format)
+      end
+
+      # <%rule<< in a fraction rule set spells out the leading zeros
+      # of a numerator with fewer digits than the denominator, as
+      # ICU's NumeratorSubstitution does: 0.05 in hundredths is
+      # "zero five", not "five".
+      defp do_operation(
+             :quotient_with_zeros,
+             number,
+             locale,
+             _function,
+             %{denominator: denominator},
+             {:rule, rule_name}
+           )
+           when is_integer(number) and number > 0 do
+        with zero when is_binary(zero) <- apply(__MODULE__, rule_name, [0, locale]),
+             numerator when is_binary(numerator) <-
+               apply(__MODULE__, rule_name, [number, locale]) do
+          String.duplicate(zero <> " ", leading_zeros(number, denominator)) <> numerator
+        end
+      end
+
+      defp do_operation(:quotient_with_zeros, number, locale, function, rule, argument) do
+        do_operation(:quotient, number, locale, function, rule, argument)
       end
 
       defp do_operation(:call, number, locale, _function, _rule, {:format, format}) do
@@ -114,6 +160,18 @@ defmodule Cldr.Rbnf.Processor do
         Map.get(plurals, plural) || Map.get(plurals, :other)
       end
 
+      # A fraction rule with bracketed text is two rules in ICU: the
+      # text is kept for a number of at least one and left out below
+      # one ("x.x: [<< and ]>>" and "0.x: >>").
+      defp do_operation(:conditional, number, locale, function, rule, argument)
+           when is_float(number) do
+        if number >= 1 do
+          do_rule(number, locale, function, rule, argument)
+        else
+          ""
+        end
+      end
+
       defp do_operation(:conditional, number, locale, function, rule, argument) do
         mod = number - div(number, rule.divisor) * rule.divisor
 
@@ -129,8 +187,56 @@ defmodule Cldr.Rbnf.Processor do
         div(number, divisor)
       end
 
+      # A fraction rule takes the plural form of the integral part,
+      # or of the number rounded when it is below one, as ICU does:
+      # "1.25: одна целая", "2.5: две целых".
+      defp plural_operand(number, _rule) when is_float(number) and number < 1 do
+        round(number)
+      end
+
+      defp plural_operand(number, _rule) when is_float(number) do
+        trunc(number)
+      end
+
       defp plural_operand(number, _rule) do
         number
+      end
+
+      defp quotient(number, _rule) when is_float(number) do
+        trunc(number)
+      end
+
+      defp quotient(number, rule) do
+        div(number, rule.divisor)
+      end
+
+      # A rule set named by >%rule> in a fraction rule formats the
+      # fractional part as a fraction, as ICU's fraction rule sets do:
+      # the rule is chosen for its base value as the denominator (see
+      # fraction_rule/3) and its substitutions and plurals take the
+      # numerator, so 0.25 is "twenty-five hundredths".
+      defp fraction_rule_set(fraction, locale, function, rules, least_common_multiple) do
+        {rule, parsed} = fraction_rule(fraction, rules, least_common_multiple)
+        numerator = round(fraction * rule.base_value)
+
+        rule =
+          rule
+          |> Map.put(:divisor, 1)
+          |> Map.put(:denominator, rule.base_value)
+
+        do_rule(numerator, locale, function, rule, parsed)
+      end
+
+      # The zeros ICU writes before a numerator of the denominator:
+      # one for 5 in hundredths, two for 5 in thousandths.
+      defp leading_zeros(numerator, denominator) do
+        next = numerator * 10
+
+        if next < denominator do
+          1 + leading_zeros(next, denominator)
+        else
+          0
+        end
       end
 
       defp format_fraction(number, locale) do
@@ -167,6 +273,10 @@ defmodule Cldr.Rbnf.Processor do
       _rule_group, _locale, "private", :redirect, _previous ->
         nil
 
+      rule_group, locale, _access, {:fraction_rule_set, rules}, _previous ->
+        define_fraction_rule_set(rule_group, locale, rules)
+        |> Code.eval_quoted([], env)
+
       rule_group, locale, access, rule, previous ->
         function_name = Cldr.Rbnf.force_valid_function_name(rule_group)
         {:ok, parsed} = Cldr.Rbnf.Rule.parse(rule.definition)
@@ -194,7 +304,15 @@ defmodule Cldr.Rbnf.Processor do
 
     unless is_nil(all_rules) do
       for {locale_name, _rule_group} <- all_rules do
+        fraction_rule_sets = fraction_rule_sets(all_rules[locale_name])
+
         for {rule_group, %{access: access, rules: rules}} <- all_rules[locale_name] do
+          function_name = Cldr.Rbnf.force_valid_function_name(rule_group)
+
+          if MapSet.member?(fraction_rule_sets, function_name) do
+            fun.(rule_group, locale_name, access, {:fraction_rule_set, rules}, nil)
+          end
+
           Enum.reduce(rules, nil, fn rule, previous ->
             fun.(rule_group, locale_name, access, rule, previous)
 
@@ -208,6 +326,61 @@ defmodule Cldr.Rbnf.Processor do
           fun.(rule_group, locale_name, access, :redirect, nil)
           fun.(rule_group, locale_name, access, :error, nil)
         end
+      end
+    end
+  end
+
+  # The rule sets a locale's fraction rules name with >%rule>. ICU
+  # makes each of them a fraction rule set (fraction_rule/3).
+  defp fraction_rule_sets(rule_groups) do
+    for {_rule_group, %{rules: rules}} <- rule_groups,
+        %{base_value: base_value, definition: definition} <- rules,
+        base_value in ["x.x", "x,x"],
+        {:ok, parsed} <- [Cldr.Rbnf.Rule.parse(definition)],
+        rule_set <- modulo_rule_sets(parsed),
+        into: MapSet.new() do
+      rule_set
+    end
+  end
+
+  defp modulo_rule_sets(parsed) do
+    Enum.flat_map(parsed, fn
+      {:modulo, {:rule, rule_set}} -> [rule_set]
+      {:conditional, parsed} -> modulo_rule_sets(parsed)
+      _other -> []
+    end)
+  end
+
+  # The clause that formats a float with a fraction rule set. It
+  # comes before the rule set's own rules, which take integers.
+  defp define_fraction_rule_set(rule_group, locale_name, rules) do
+    function_name = Cldr.Rbnf.force_valid_function_name(rule_group)
+    locale = Map.get(Cldr.Config.all_language_tags(), locale_name)
+
+    fraction_rules =
+      for %{base_value: base_value} = rule <- rules, is_integer(base_value) and base_value > 0 do
+        {:ok, parsed} = Cldr.Rbnf.Rule.parse(rule.definition)
+        {rule, parsed}
+      end
+
+    least_common_multiple =
+      Enum.reduce(fraction_rules, 1, fn {%{base_value: base_value}, _parsed}, multiple ->
+        div(multiple * base_value, Integer.gcd(multiple, base_value))
+      end)
+
+    quote location: :keep, generated: true do
+      def unquote(function_name)(
+            number,
+            %Cldr.LanguageTag{rbnf_locale_name: unquote(locale_name)}
+          )
+          when is_float(number) do
+        fraction_rule_set(
+          number,
+          unquote(Macro.escape(locale)),
+          unquote(function_name),
+          unquote(Macro.escape(fraction_rules)),
+          unquote(least_common_multiple)
+        )
       end
     end
   end
@@ -432,6 +605,44 @@ defmodule Cldr.Rbnf.Processor do
 
   def decimal_to_number(%Decimal{}) do
     :error
+  end
+
+  # ICU's choice of rule in a fraction rule set (NFRuleSet
+  # findFractionRuleSetRule): the rule whose base value, as the
+  # denominator, gives the fraction the nearest whole numerator.
+  # The fraction is scaled by the least common multiple of the base
+  # values so that the rest is integer arithmetic. Of two rules with
+  # the same base value the first is for a numerator of one and the
+  # second for any other.
+  @doc false
+  def fraction_rule(fraction, rules, least_common_multiple) do
+    numerator = round(fraction * least_common_multiple)
+
+    {winner, index} =
+      rules
+      |> Enum.with_index()
+      |> Enum.min_by(fn {{rule, _parsed}, _index} ->
+        distance_to_whole(numerator * rule.base_value, least_common_multiple)
+      end)
+
+    one_or_other(winner, Enum.at(rules, index + 1), fraction)
+  end
+
+  defp distance_to_whole(scaled, least_common_multiple) do
+    remainder = rem(scaled, least_common_multiple)
+    min(remainder, least_common_multiple - remainder)
+  end
+
+  defp one_or_other({%{base_value: base}, _} = winner, {%{base_value: base}, _} = next, fraction) do
+    if round(fraction * base) == 1 do
+      winner
+    else
+      next
+    end
+  end
+
+  defp one_or_other(winner, _next, _fraction) do
+    winner
   end
 
   defp reduced_decimal_to_number(%Decimal{sign: sign, coef: coef, exp: exp}) when exp >= 0 do
