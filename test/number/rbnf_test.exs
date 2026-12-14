@@ -100,6 +100,23 @@ defmodule Rbnf.Test do
     assert "zero" = TestBackend.Cldr.Rbnf.Spellout.spellout_numbering(Decimal.new("-0"), :en)
   end
 
+  test "rbnf returns the error of a substitution that cannot be formatted" do
+    assert {:error,
+            {Elixir.Cldr.Rbnf.NoRuleForNumber,
+             "rule group :spellout_numbering for locale :en does not know how to process 130.5"}} =
+             Cldr.Number.to_string(-130.5, format: :spellout, locale: "en")
+
+    assert {:error, {Elixir.Cldr.Rbnf.NoRuleForNumber, _message}} =
+             Cldr.Number.to_string(-130,
+               format: :spellout_ordinal_feminine_plural_accusative,
+               locale: "lt"
+             )
+
+    assert_raise Elixir.Cldr.Rbnf.NoRuleForNumber, fn ->
+      Cldr.Number.to_string!(-0.5, format: :spellout, locale: "en")
+    end
+  end
+
   test "rbnf returns an error for a Decimal with no number to format" do
     for decimal <- ["NaN", "Inf", "-Inf", "1.5E-400"] do
       assert {:error, {Elixir.Cldr.Rbnf.NoRuleForNumber, _message}} =

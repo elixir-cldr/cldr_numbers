@@ -22,23 +22,16 @@ defmodule Cldr.Rbnf.Processor do
             do_operation(operation, number, locale, function, rule, argument)
           end)
 
-        if Enum.any?(results, fn
-             {:error, _} -> true
-             _ -> false
-           end) do
-          {:error, collect_errors(results)}
-        else
-          :erlang.iolist_to_binary(results)
-        end
-      end
+        # A substitution that cannot be formatted returns its
+        # {:error, {exception, message}} unchanged, so the error
+        # keeps the shape Cldr.Number.to_string/3 returns.
+        error = Enum.find(results, &match?({:error, _}, &1))
 
-      defp collect_errors(results) do
-        results
-        |> Enum.map(fn
-          {_, v} -> v
-          other -> other
-        end)
-        |> Enum.join(", ")
+        if is_nil(error) do
+          :erlang.iolist_to_binary(results)
+        else
+          error
+        end
       end
 
       defp do_operation(:literal, _number, _locale, _function, _rule, string) do

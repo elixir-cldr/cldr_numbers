@@ -12,6 +12,8 @@ This is the changelog for Cldr v2.38.6 released on ______, 2026.  For older chan
 
 * Format a `Decimal` in an RBNF format by its value: `Decimal.new(-130)` now spells "minus one hundred thirty", not "one hundred thirty", and `Decimal.new("130.0")`, `Decimal.new("1.3E2")` and fractions such as `Decimal.new("130.5")` format like the equivalent integer or float instead of returning an error.
 
+* Return an error, not an exception, when a substitution in an RBNF rule cannot be formatted: `-130.5` with `format: :spellout` in `en` raised `Protocol.UndefinedError`, as did a negative number in a Lithuanian ordinal.
+
 ## Cldr Numbers v2.38.5
 
 This is the changelog for Cldr v2.38.5 released on November 14th, 2026.  For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-cldr/cldr_numbers/tags)
