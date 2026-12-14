@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly, so a new release of a dependency that breaks this library
+  # fails the dependencies job below between pushes.
+  schedule:
+    - cron: "0 6 * * 1"
 
 env:
   MIX_ENV: test
@@ -29,29 +33,29 @@ jobs:
           - elixir: "1.17.3-otp-26"
             otp: "26.2.5.21"
           - elixir: "1.17.3-otp-27"
-            otp: "27.3.4.19"
+            otp: "27.3.4.21"
 
           # Elixir 1.18 — supports OTP 25–27
           - elixir: "1.18.6-otp-26"
             otp: "26.2.5.21"
           - elixir: "1.18.6-otp-27"
-            otp: "27.3.4.19"
+            otp: "27.3.4.21"
 
           # Elixir 1.19 — supports OTP 26–28
           - elixir: "1.19.7-otp-26"
             otp: "26.2.5.21"
           - elixir: "1.19.7-otp-27"
-            otp: "27.3.4.19"
+            otp: "27.3.4.21"
           - elixir: "1.19.7-otp-28"
-            otp: "28.5.0.8"
+            otp: "28.5.0.10"
 
           # Elixir 1.20 — supports OTP 27–29
           - elixir: "1.20.5-otp-27"
-            otp: "27.3.4.19"
+            otp: "27.3.4.21"
           - elixir: "1.20.5-otp-28"
-            otp: "28.5.0.8"
+            otp: "28.5.0.10"
           - elixir: "1.20.5-otp-29"
-            otp: "29.1.2"
+            otp: "29.2"
             lint: true
 
     steps:
@@ -122,3 +126,67 @@ jobs:
         env:
           MIX_ENV: release
         run: mix docs --warnings-as-errors
+
+  # The test rows run the committed mix.lock. A consumer resolves the
+  # newest versions the requirements allow, so this job resolves every
+  # dependency afresh and runs the suite on the lint row's toolchain.
+  # The Decimal rows hold Decimal to the older majors the requirement
+  # still allows, which a consumer gets when another dependency pins it.
+  dependencies:
+    name: "Dependencies: ${{ matrix.name }}"
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: latest
+            elixir: "1.20.5-otp-29"
+            otp: "29.2"
+            decimal: ""
+          - name: Decimal 2.x
+            elixir: "1.20.5-otp-29"
+            otp: "29.2"
+            decimal: "~> 2.0"
+          - name: Decimal 1.x
+            elixir: "1.20.5-otp-29"
+            otp: "29.2"
+            decimal: "~> 1.9"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - name: Resolve dependencies afresh
+        run: |
+          if [ -n "${{ matrix.decimal }}" ]; then
+            sed -i 's/{:decimal, "~> 1.6 or ~> 2.0 or ~> 3.0"}/{:decimal, "${{ matrix.decimal }}"}/' mix.exs
+            grep -F '{:decimal, "${{ matrix.decimal }}"}' mix.exs
+          fi
+          mix deps.unlock --all
+          mix deps.get
+          grep -E '"(decimal|ex_cldr|cldr_utils)"' mix.lock
+
+      # Keyed on the ex_cldr version, since the resolved mix.lock differs
+      # from run to run while the locale files depend on ex_cldr alone.
+      - name: Find the ex_cldr version
+        id: ex_cldr
+        run: echo "version=$(sed -n -E 's/^ *"ex_cldr": \{:hex, :ex_cldr, "([^"]+)".*/\1/p' mix.lock)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore CLDR locale cache
+        uses: actions/cache@v6
+        with:
+          path: deps/ex_cldr/priv/cldr/locales
+          key: cldr-locales-ex_cldr-${{ steps.ex_cldr.outputs.version }}
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      - name: Run tests
+        run: mix test

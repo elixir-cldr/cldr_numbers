@@ -38,6 +38,10 @@ defmodule Cldr.Number.Formatter.Decimal do
   @empty_string ""
   @max_token_fractional_digits 18
 
+  # The coefficient of a NaN Decimal: `:NaN` from Decimal 2.0, `:qNaN`
+  # and `:sNaN` in Decimal 1.x.
+  @nan_coefficients [:NaN, :qNaN, :sNaN]
+
   @doc """
   Formats a number according to a decimal format string.
 
@@ -84,7 +88,7 @@ defmodule Cldr.Number.Formatter.Decimal do
 
   # Formatting for NaN and Inf
 
-  def do_to_string(%Decimal{coef: :NaN}, meta, backend, options) do
+  def do_to_string(%Decimal{coef: coef}, meta, backend, options) when coef in @nan_coefficients do
     options.symbols.nan
     |> assemble_format(meta, backend, options)
   end
@@ -1006,7 +1010,8 @@ defmodule Cldr.Number.Formatter.Decimal do
               string when is_binary(string) ->
                 Decimal.do_to_string(string, metadata!(format), unquote(backend), options)
 
-              %Elixir.Decimal{coef: coef} = number when coef in [:NaN, :inf] ->
+              %Elixir.Decimal{coef: coef} = number
+              when coef in unquote([:inf | @nan_coefficients]) ->
                 Decimal.do_to_string(number, metadata!(format), unquote(backend), options)
 
               number ->

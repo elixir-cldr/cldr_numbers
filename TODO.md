@@ -4,6 +4,8 @@ Known defects and parked work in `ex_cldr_numbers`. The library is in maintenanc
 
 ## Deferred
 
+* [ ] **Short and long formats raise on a NaN or infinite Decimal** — `Cldr.Number.to_string(Decimal.new("NaN"), format: :short)` raises `ArgumentError`, and `Decimal.new("Inf")` with `:short` or `:currency_short` raises `Decimal.Error`, with every Decimal version. Found 2026-12-14 in the 2.38.6 release review, not reported.
+
 * [ ] **RBNF drops the leading zeros of a fraction spelled digit by digit** — `format_fraction/2` reads the fraction with `Cldr.Digits.fraction_as_integer/1`, so `en` 1.05 with `:spellout_cardinal` is "one point five" (ICU: "one point zero five") in every locale whose `x.x` rule uses `>>`. Found 2026-12-14 comparing with ICU4J 78.2, not reported.
 
 * [ ] **RBNF prints the raw `[…|…]` alternation** — ICU's `|` in brackets (the text after it when the remainder is zero) is not implemented, so `pl` ordinals of 130 read "sto trzydziestego|setnego" (ICU: "sto trzydziestego"); 56 of the matrix's 114 integer differences from ICU. Found 2026-12-14 comparing with ICU4J 78.2, not reported.
