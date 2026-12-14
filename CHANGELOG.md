@@ -6,6 +6,8 @@ This is the changelog for Cldr v2.38.6 released on ______, 2026.  For older chan
 
 ### Bug Fixes
 
+* Choose the plural form in an RBNF `$(cardinal,…)$` or `$(ordinal,…)$` substitution from the number divided by the rule's divisor, as ICU does: Russian 1000 is now "одна тысяча", not "одна тысяч", and Polish 2000 "dwa tysiące". Thanks to @bardrop for the PR. Closes #69.
+
 * Apply ICU's rollback rule in RBNF: a multiple of a rule's divisor is formatted with the previous rule when the rule's base value is not a multiple of the divisor, so Bulgarian 130 is now "сто и трийсет" and the Russian ordinal 3000 "трехтысячный". Thanks to @bardrop for the PR. Closes #71.
 
 ## Cldr Numbers v2.38.5
