@@ -10,6 +10,8 @@ This is the changelog for Cldr v2.38.6 released on ______, 2026.  For older chan
 
 * Apply ICU's rollback rule in RBNF: a multiple of a rule's divisor is formatted with the previous rule when the rule's base value is not a multiple of the divisor, so Bulgarian 130 is now "сто и трийсет" and the Russian ordinal 3000 "трехтысячный". Thanks to @bardrop for the PR. Closes #71.
 
+* Format a `Decimal` in an RBNF format by its value: `Decimal.new(-130)` now spells "minus one hundred thirty", not "one hundred thirty", and `Decimal.new("130.0")`, `Decimal.new("1.3E2")` and fractions such as `Decimal.new("130.5")` format like the equivalent integer or float instead of returning an error.
+
 ## Cldr Numbers v2.38.5
 
 This is the changelog for Cldr v2.38.5 released on November 14th, 2026.  For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-cldr/cldr_numbers/tags)

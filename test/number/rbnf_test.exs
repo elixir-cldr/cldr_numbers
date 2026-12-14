@@ -64,6 +64,52 @@ defmodule Rbnf.Test do
              Cldr.Number.to_string(3001, format: :spellout_ordinal_masculine, locale: "ru")
   end
 
+  test "rbnf formats a Decimal by its value, with its sign and exponent" do
+    assert {:ok, "minus one hundred thirty"} =
+             Cldr.Number.to_string(Decimal.new(-130), format: :spellout, locale: "en")
+
+    assert {:ok, "минус сто и трийсет"} =
+             Cldr.Number.to_string(Decimal.new(-130), format: :spellout, locale: "bg")
+
+    assert {:ok, "one hundred thirty"} =
+             Cldr.Number.to_string(Decimal.new("130.000"), format: :spellout, locale: "en")
+
+    assert {:ok, "minus one hundred thirty"} =
+             Cldr.Number.to_string(Decimal.new("-1.3E2"), format: :spellout, locale: "en")
+
+    assert {:ok, "one hundred thirtieth"} =
+             Cldr.Number.to_string(Decimal.new("1.3E2"), format: :spellout_ordinal, locale: "en")
+
+    assert {:ok, "minus one hundred thirty point five"} =
+             Cldr.Number.to_string(Decimal.new("-130.5"),
+               format: :spellout_cardinal,
+               locale: "en"
+             )
+
+    assert {:ok, "12,345,678,901,234,567,890"} =
+             Cldr.Number.to_string(Decimal.new("12345678901234567890"),
+               format: :spellout,
+               locale: "en"
+             )
+
+    assert {:ok, "CXXX"} = Cldr.Number.to_string(Decimal.new("130.0"), format: :roman)
+
+    assert "minus one hundred thirty" =
+             TestBackend.Cldr.Rbnf.Spellout.spellout_numbering(Decimal.new(-130), :en)
+
+    assert "zero" = TestBackend.Cldr.Rbnf.Spellout.spellout_numbering(Decimal.new("-0"), :en)
+  end
+
+  test "rbnf returns an error for a Decimal with no number to format" do
+    for decimal <- ["NaN", "Inf", "-Inf", "1.5E-400"] do
+      assert {:error, {Elixir.Cldr.Rbnf.NoRuleForNumber, _message}} =
+               Cldr.Number.to_string(Decimal.new(decimal),
+                 format: :spellout_cardinal,
+                 locale: "en"
+               )
+    end
+  end
+
   test "rbnf spellout ordinal in de" do
     assert {:ok, "fünf­und­zwanzig­tausend­drei­hundert­vierzigste"} =
              Cldr.Number.to_string(25_340, format: :spellout_ordinal, locale: "de")

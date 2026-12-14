@@ -219,15 +219,21 @@ defmodule Cldr.Rbnf.Processor do
     end
   end
 
-  # If we are provided with a Decimal integer then we can call the
-  # equivalent integer function without loss of precision
+  # A Decimal is formatted by the integer or float rules for its value;
+  # see decimal_to_number/1.
   defp define_rule(:error, _range, rule_group, locale_name, _body) do
     quote location: :keep, generated: true do
       def unquote(rule_group)(
-            %Decimal{exp: 0, coef: number},
+            %Decimal{} = decimal,
             %Cldr.LanguageTag{rbnf_locale_name: unquote(locale_name)} = locale
           ) do
-        unquote(rule_group)(number, locale)
+        case decimal_to_number(decimal) do
+          {:ok, number} ->
+            unquote(rule_group)(number, locale)
+
+          :error ->
+            {:error, rbnf_rule_error(decimal, unquote(rule_group), unquote(locale_name))}
+        end
       end
 
       def unquote(rule_group)(number, %Cldr.LanguageTag{rbnf_locale_name: unquote(locale_name)}) do
@@ -417,6 +423,36 @@ defmodule Cldr.Rbnf.Processor do
       "rule group #{inspect(rule_group)} for locale #{inspect(locale_name)} does not " <>
         "know how to process #{inspect(number)}"
     }
+  end
+
+  # A Decimal is formatted by the integer and float rules, as Localize
+  # does: a whole value as an integer, with its sign and whatever its
+  # exponent, and a fraction as a float. With its trailing zeros removed
+  # a Decimal is whole when its exponent is not negative. NaN, infinity
+  # and a fraction beyond the range of a float have no number to format.
+  @doc false
+  def decimal_to_number(%Decimal{coef: coef} = decimal) when is_integer(coef) do
+    decimal
+    |> Cldr.Decimal.reduce()
+    |> reduced_decimal_to_number()
+  end
+
+  def decimal_to_number(%Decimal{}) do
+    :error
+  end
+
+  defp reduced_decimal_to_number(%Decimal{sign: sign, coef: coef, exp: exp}) when exp >= 0 do
+    {:ok, sign * coef * Integer.pow(10, exp)}
+  end
+
+  defp reduced_decimal_to_number(%Decimal{coef: coef, exp: exp} = decimal) do
+    adjusted_exponent = exp + length(Integer.digits(coef)) - 1
+
+    if adjusted_exponent in -307..307 do
+      {:ok, Decimal.to_float(decimal)}
+    else
+      :error
+    end
   end
 
   defmacro __before_compile__(env) do
