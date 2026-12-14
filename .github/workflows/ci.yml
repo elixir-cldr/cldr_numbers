@@ -177,7 +177,8 @@ jobs:
       # from run to run while the locale files depend on ex_cldr alone.
       - name: Find the ex_cldr version
         id: ex_cldr
-        run: echo "version=$(sed -n -E 's/^ *"ex_cldr": \{:hex, :ex_cldr, "([^"]+)".*/\1/p' mix.lock)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(sed -n -E 's/^ *"ex_cldr": \{:hex, :ex_cldr, "([^"]+)".*/\1/p' mix.lock)" >> "$GITHUB_OUTPUT"
 
       - name: Restore CLDR locale cache
         uses: actions/cache@v6
