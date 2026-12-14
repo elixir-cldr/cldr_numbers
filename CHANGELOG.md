@@ -1,5 +1,13 @@
 # Changelog
 
+## Cldr Numbers v2.38.6
+
+This is the changelog for Cldr v2.38.6 released on ______, 2026.  For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-cldr/cldr_numbers/tags)
+
+### Bug Fixes
+
+* Apply ICU's rollback rule in RBNF: a multiple of a rule's divisor is formatted with the previous rule when the rule's base value is not a multiple of the divisor, so Bulgarian 130 is now "сто и трийсет" and the Russian ordinal 3000 "трехтысячный". Thanks to @bardrop for the PR. Closes #71.
+
 ## Cldr Numbers v2.38.5
 
 This is the changelog for Cldr v2.38.5 released on November 14th, 2026.  For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-cldr/cldr_numbers/tags)
