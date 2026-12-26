@@ -203,14 +203,14 @@ defmodule Number.Format.Test do
              {:ok, "$1 billion"}
 
     assert Cldr.Number.to_string(1_000_000_000, format: :currency_long_with_symbol, locale: "hr") ==
-             {:ok, "1 milijardi €"}
+             {:ok, "1 milijarda €"}
 
     assert Cldr.Number.to_string(1_000_000_000,
              format: :currency_long_with_symbol,
              locale: "hr",
              currency: :USD
            ) ==
-             {:ok, "1 milijardi USD"}
+             {:ok, "1 milijarda USD"}
 
     assert Cldr.Number.to_string(1_234_545_656.456789,
              currency: "BTC",

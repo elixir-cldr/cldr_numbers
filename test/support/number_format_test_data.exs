@@ -147,6 +147,16 @@ defmodule Cldr.Test.Number.Format do
       {1_499, "1 millier", [format: :long, locale: "fr"]},
       {1_500, "2 mille", [format: :long, locale: "fr"]},
 
+      # The plural form follows the number as displayed
+      {1_000_000, "1 Million", [format: :long, locale: "de"]},
+      {1_234_567, "1 Million", [format: :long, locale: "de"]},
+      {-1_000_000, "-1 Million", [format: :long, locale: "de"]},
+      {1_600_000, "2 Millionen", [format: :long, locale: "de"]},
+      {1_000_000, "1 миллион", [format: :long, locale: "ru"]},
+      {1_600_000, "2 миллиона", [format: :long, locale: "ru"]},
+      {5_000_000, "5 миллионов", [format: :long, locale: "ru"]},
+      {1_234, "1,2 tisuće", [format: :long, locale: "hr", fractional_digits: 1]},
+
       # Negative short formats
       {1_000_000, "1M", [format: :short]},
       {-1_000_000, "-1M", [format: :short]},
