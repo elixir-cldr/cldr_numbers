@@ -147,7 +147,6 @@ defmodule Cldr.Number.Formatter.Short do
          {:ok, number_system} <- System.system_name_from(number_system, locale, backend),
          {:ok, all_formats} <- Format.formats_for(locale, number_system, backend) do
       formats = Map.fetch!(all_formats, :decimal_short)
-      pluralizer = Module.concat(backend, Number.Cardinal)
 
       options =
         options
@@ -159,10 +158,9 @@ defmodule Cldr.Number.Formatter.Short do
       case get_short_format_rule(number, formats, options, backend) do
         [range, plural_selectors] ->
           normalized_number = normalise_number(number, range, plural_selectors.other)
-          plural_key = pluralization_key(normalized_number, options)
 
           [_format, number_of_zeros] =
-            pluralizer.pluralize(plural_key, options.locale, plural_selectors)
+            pluralize_format(normalized_number, plural_selectors, options, backend)
 
           {range, number_of_zeros}
 
@@ -196,16 +194,13 @@ defmodule Cldr.Number.Formatter.Short do
   end
 
   defp choose_short_format(number, format_rules, options, backend) do
-    pluralizer = Module.concat(backend, Number.Cardinal)
-
     case get_short_format_rule(number, format_rules, options, backend) do
       # Its a short format
       [range, plural_selectors] ->
         normalized_number = normalise_number(number, range, plural_selectors.other)
-        plural_key = pluralization_key(normalized_number, options)
 
         [format, _number_of_zeros] =
-          pluralizer.pluralize(plural_key, options.locale, plural_selectors)
+          pluralize_format(normalized_number, plural_selectors, options, backend)
 
         {normalized_number, format}
 
@@ -295,31 +290,49 @@ defmodule Cldr.Number.Formatter.Short do
     adjustment(range, number_of_zeros)
   end
 
-  # The pluralization key has to consider when there is an
-  # exact match and when the number would be rounded up. When
-  # rounded up it also has to not be an exact match.
-  defp pluralization_key(number, options) when is_number(number) do
-    rounding_mode = Map.get_lazy(options, :rounding_mode, &Cldr.Math.default_rounding_mode/0)
+  # The plural form is chosen from the number as it is displayed, that is
+  # after rounding to the requested fractional digits. The plural rules
+  # depend on the visible fractional digits, so the number is given to them
+  # as an integer or a Decimal: a float 1.0 is not `:one` in many locales.
+  #
+  # An exact match (such as "1" for "mille" in "fr") applies only when the
+  # number itself is that integer, not when it is rounded to it.
+  defp pluralize_format(number, plural_selectors, options, backend) do
+    pluralizer = Module.concat(backend, Number.Cardinal)
 
-    if (rounded = Cldr.Math.round(number, 0, rounding_mode)) <= number do
-      # Rounded number <= number means that the
-      # pluralization key is the same integer part
-      # so no issue
+    plural_category =
       number
-    else
-      # The rounded number is greater than the normalized
-      # number so the plural key is different but not exactly
-      # equal so we add an offset so pluralization works
-      # correctly (we don't want to trigger an exact match;
-      # although this relies on exact matches always being integers
-      # which as of CLDR39 they are).
-      rounded + 0.1
-    end
+      |> displayed_number(options)
+      |> pluralizer.plural_rule(options.locale)
+
+    exact_match(number, plural_selectors) || plural_selectors[plural_category] ||
+      plural_selectors.other
   end
 
-  defp pluralization_key(%Decimal{} = number, options) do
+  defp exact_match(%Decimal{} = number, plural_selectors) do
     number
     |> Decimal.to_float()
-    |> pluralization_key(options)
+    |> exact_match(plural_selectors)
   end
+
+  defp exact_match(number, plural_selectors) do
+    integer = trunc(number)
+    if integer == number, do: plural_selectors[integer]
+  end
+
+  defp displayed_number(number, options) do
+    fractional_digits = Map.get(options, :fractional_digits) || 0
+    rounding_mode = Map.get_lazy(options, :rounding_mode, &Math.default_rounding_mode/0)
+
+    number
+    |> Math.round(fractional_digits, rounding_mode)
+    |> visible_digits(fractional_digits)
+  end
+
+  defp visible_digits(%Decimal{} = number, 0), do: Decimal.to_integer(number)
+  defp visible_digits(%Decimal{} = number, digits), do: Decimal.round(number, digits)
+  defp visible_digits(number, 0), do: trunc(number)
+
+  defp visible_digits(number, digits),
+    do: number |> Decimal.from_float() |> visible_digits(digits)
 end
